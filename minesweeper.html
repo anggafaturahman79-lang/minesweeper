@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <title>Minesweeper — Cari Kotak Aman</title>
+  <style>
+    :root {
+      --bg: #101827;
+      --panel: #182438;
+      --panel-2: #213149;
+      --text: #eef4ff;
+      --muted: #9eacc2;
+      --accent: #67e8c1;
+      --accent-dark: #153f3b;
+      --danger: #ff647c;
+      --cell: #344760;
+      --cell-hover: #435b78;
+      --revealed: #dce6f2;
+      --shadow: 0 18px 50px rgba(0,0,0,.28);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; padding: 28px 16px 40px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 15% 5%, rgba(65,116,160,.22), transparent 30%),
+        radial-gradient(circle at 90% 20%, rgba(44,173,143,.12), transparent 28%),
+        var(--bg);
+    }
+    .app { width: min(100%, 850px); margin: 0 auto; }
+    header { text-align: center; margin-bottom: 24px; }
+    .eyebrow { color: var(--accent); font-size: .75rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
+    h1 { margin: 8px 0 7px; font-size: clamp(2rem, 6vw, 3.2rem); letter-spacing: -.055em; }
+    .subtitle { color: var(--muted); margin: 0; line-height: 1.5; }
+    .panel {
+      background: linear-gradient(145deg, rgba(31,47,69,.97), rgba(22,35,53,.97));
+      border: 1px solid rgba(180,205,235,.12); border-radius: 22px;
+      box-shadow: var(--shadow); padding: clamp(17px, 4vw, 28px);
+    }
+    .setup { max-width: 650px; margin: 0 auto; }
+    .section-title { margin: 0 0 7px; font-size: 1.25rem; }
+    .hint { color: var(--muted); margin: 0 0 20px; font-size: .92rem; }
+    .difficulty-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .difficulty {
+      border: 1px solid rgba(190,210,235,.18); background: var(--panel-2);
+      color: var(--text); padding: 16px 10px; border-radius: 15px; cursor: pointer;
+      text-align: center; transition: .18s ease; min-width: 0;
+    }
+    .difficulty:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .difficulty.selected { border: 2px solid var(--accent); background: var(--accent-dark); padding: 15px 9px; }
+    .difficulty strong { display: block; font-size: 1rem; margin-bottom: 5px; }
+    .difficulty span { color: var(--muted); font-size: .78rem; }
+    .primary {
+      border: 0; background: var(--accent); color: #09251f; font-weight: 850;
+      padding: 14px 22px; border-radius: 13px; cursor: pointer; font-size: 1rem;
+      transition: .18s ease;
+    }
+    .primary:hover { filter: brightness(1.07); transform: translateY(-1px); }
+    .start-button { width: 100%; margin-top: 20px; }
+    .game { display: none; }
+    .game-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .level-label { color: var(--muted); font-size: .88rem; }
+    .level-label strong { display: block; color: var(--text); font-size: 1.1rem; margin-top: 3px; }
+    .retry-round {
+      width: 46px; height: 46px; border: 1px solid rgba(190,210,235,.2);
+      border-radius: 50%; background: var(--panel-2); color: var(--text);
+      display: grid; place-items: center; cursor: pointer; font-size: 1.45rem;
+      transition: .2s ease;
+    }
+    .retry-round:hover { color: var(--accent); transform: rotate(-35deg); border-color: var(--accent); }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+    .stat { background: rgba(10,20,34,.35); padding: 11px 13px; border-radius: 13px; text-align: center; }
+    .stat span { display: block; color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; }
+    .stat strong { display: block; margin-top: 3px; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+    .board-wrap { overflow-x: auto; padding: 5px 2px 10px; }
+    .board {
+      display: grid; gap: 3px; width: max-content; margin: 0 auto;
+      touch-action: manipulation; user-select: none;
+    }
+    .cell {
+      width: var(--cell-size); height: var(--cell-size); padding: 0; border: 0;
+      border-radius: 5px; background: var(--cell); color: #16243a;
+      font-size: clamp(10px, 2.3vw, 16px); font-weight: 900; cursor: pointer;
+      display: grid; place-items: center; transition: background .1s ease;
+    }
+    .cell:not(.revealed):hover { background: var(--cell-hover); }
+    .cell.revealed { background: var(--revealed); cursor: default; }
+    .cell.flagged { color: #ffdf70; font-size: clamp(11px, 2.5vw, 17px); }
+    .cell.exploded { background: #ff647c; }
+    .cell.mine { background: #f3b0b9; }
+    .n1 { color: #2672d8; } .n2 { color: #16834e; } .n3 { color: #d04444; }
+    .n4 { color: #6048b5; } .n5 { color: #a34a22; } .n6 { color: #168b91; }
+    .n7 { color: #293548; } .n8 { color: #667085; }
+    .game-note { color: var(--muted); text-align: center; font-size: .82rem; margin: 12px 0 0; }
+    .bottom-actions { display: flex; justify-content: center; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+    .secondary {
+      border: 1px solid rgba(190,210,235,.2); background: transparent; color: var(--text);
+      border-radius: 12px; padding: 11px 16px; cursor: pointer; font-weight: 700;
+    }
+    .secondary:hover { border-color: var(--accent); }
+    .message {
+      display: none; margin-top: 18px; padding: 17px; border-radius: 15px;
+      text-align: center; background: rgba(255,100,124,.12);
+      border: 1px solid rgba(255,100,124,.38);
+    }
+    .message.win { background: rgba(103,232,193,.1); border-color: rgba(103,232,193,.4); }
+    .message h2 { margin: 0 0 5px; font-size: 1.3rem; }
+    .message p { margin: 0 0 13px; color: var(--muted); }
+    .message .primary { min-width: 170px; }
+    .footer { text-align: center; color: #71819a; font-size: .78rem; margin-top: 22px; }
+
+    /* Animasi ledakan saat pemain menyentuh bom */
+    .explosion-layer {
+      position: fixed; inset: 0; z-index: 20; pointer-events: none;
+      display: grid; place-items: center; overflow: hidden;
+    }
+    .explosion-burst {
+      position: absolute; width: 18px; height: 18px; border-radius: 50%;
+      background: #ffb347; box-shadow: 0 0 22px 12px rgba(255,111,66,.65);
+      animation: boom-flash .72s ease-out forwards;
+    }
+    .explosion-ring {
+      position: absolute; width: 30px; height: 30px; border: 8px solid #ff795e;
+      border-radius: 50%; animation: boom-ring .8s ease-out forwards;
+    }
+    .explosion-particle {
+      position: absolute; left: 50%; top: 50%; width: 10px; height: 10px;
+      border-radius: 3px; background: var(--particle-color);
+      animation: boom-particle .85s cubic-bezier(.12,.65,.25,1) forwards;
+    }
+    @keyframes boom-flash {
+      0% { transform: scale(.2); opacity: 1; }
+      45% { transform: scale(5); opacity: .9; }
+      100% { transform: scale(8); opacity: 0; }
+    }
+    @keyframes boom-ring {
+      from { transform: scale(.2); opacity: 1; }
+      to { transform: scale(12); opacity: 0; }
+    }
+    @keyframes boom-particle {
+      0% { transform: translate(-50%,-50%) scale(1); opacity: 1; }
+      100% { transform: translate(var(--dx),var(--dy)) rotate(540deg) scale(.15); opacity: 0; }
+    }
+    /* Perayaan kemenangan: confetti dan terompet */
+    .celebration-layer {
+      position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden;
+    }
+    .confetti {
+      position: absolute; top: -18px; left: var(--x); width: 10px; height: 16px;
+      background: var(--confetti-color); opacity: .95;
+      animation: confetti-fall var(--fall-time) linear var(--delay) forwards;
+      transform: rotate(var(--rotation));
+    }
+    @keyframes confetti-fall {
+      0% { transform: translate3d(0,-5vh,0) rotate(0deg); opacity: 1; }
+      100% { transform: translate3d(var(--drift),110vh,0) rotate(900deg); opacity: .9; }
+    }
+    .message.win { position: relative; overflow: hidden; }
+    .win-emoji { display: block; font-size: 2.5rem; margin: 0 auto 5px; animation: trumpet-pop .65s ease-out both; }
+    @keyframes trumpet-pop {
+      0% { transform: scale(.2) rotate(-25deg); }
+      65% { transform: scale(1.25) rotate(8deg); }
+      100% { transform: scale(1) rotate(0); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .explosion-burst, .explosion-ring, .explosion-particle, .confetti, .win-emoji {
+        animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+      }
+    }
+
+    @media (max-width: 520px) {
+      body { padding: 20px 10px 30px; }
+      .difficulty-list { gap: 7px; }
+      .difficulty { padding: 13px 5px; }
+      .difficulty.selected { padding: 12px 4px; }
+      .difficulty strong { font-size: .9rem; }
+      .difficulty span { font-size: .69rem; }
+      .stats { gap: 6px; }
+      .stat { padding: 9px 5px; }
+      .stat strong { font-size: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <div id="animationRoot" aria-hidden="true"></div>
+  <main class="app">
+    <header>
+      <div class="eyebrow">Classic puzzle game</div>
+      <h1>💣 Minesweeper</h1>
+      <p class="subtitle">Temukan semua kotak aman. Jangan sampai salah memilih!</p>
+    </header>
+
+    <section class="panel setup" id="setupScreen">
+      <h2 class="section-title">Pilih tingkat kesulitan</h2>
+      <p class="hint">Semakin tinggi tingkatnya, semakin luas papan dan semakin banyak bom.</p>
+      <div class="difficulty-list" role="group" aria-label="Tingkat kesulitan">
+        <button class="difficulty selected" data-level="easy" aria-pressed="true">
+          <strong>🌱 Easy</strong><span>12 × 12 · 18 bom</span>
+        </button>
+        <button class="difficulty" data-level="normal" aria-pressed="false">
+          <strong>⚡ Normal</strong><span>14 × 14 · 34 bom</span>
+        </button>
+        <button class="difficulty" data-level="hard" aria-pressed="false">
+          <strong>🔥 Hard</strong><span>18 × 18 · 65 bom</span>
+        </button>
+      </div>
+      <button class="primary start-button" id="startButton">Mulai Permainan →</button>
+    </section>
+
+    <section class="panel game" id="gameScreen">
+      <div class="game-top">
+        <div class="level-label">TINGKAT KESULITAN<strong id="levelName">Easy</strong></div>
+        <button class="retry-round" id="retryButton" aria-label="Ulangi permainan" title="Mulai ulang dengan bom baru">⟳</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><span>💣 Sisa bom</span><strong id="mineCount">18</strong></div>
+        <div class="stat"><span>🚩 Bendera</span><strong id="flagCount">0</strong></div>
+        <div class="stat"><span>⏱ Waktu</span><strong id="timer">00:00</strong></div>
+      </div>
+      <div class="board-wrap"><div class="board" id="board" aria-label="Papan Minesweeper"></div></div>
+      <p class="game-note">Klik kotak untuk membuka · Klik kanan untuk memasang/melepas bendera 🚩</p>
+      <div class="message" id="message">
+        <span class="win-emoji" id="winEmoji" style="display:none" aria-hidden="true">🎉📯🥳</span>
+        <h2 id="messageTitle">💥 Kamu terkena bom!</h2>
+        <p id="messageText">Tidak apa-apa, coba lagi dan temukan semua kotak aman.</p>
+        <button class="primary" id="messageRetry">↻ Coba Lagi</button>
+      </div>
+      <div class="bottom-actions">
+        <button class="secondary" id="changeLevel">Ganti tingkat kesulitan</button>
+      </div>
+    </section>
+    <p class="footer">Minesweeper · Dibuat untuk dimainkan di desktop maupun HP</p>
+  </main>
+
+  <script>
+    const levels = {
+      easy:   { name: "Easy", size: 12, mines: 18 },
+      normal: { name: "Normal", size: 14, mines: 34 },
+      hard:   { name: "Hard", size: 18, mines: 65 }
+    };
+
+    const setupScreen = document.getElementById("setupScreen");
+    const gameScreen = document.getElementById("gameScreen");
+    const boardElement = document.getElementById("board");
+    const mineCountElement = document.getElementById("mineCount");
+    const flagCountElement = document.getElementById("flagCount");
+    const timerElement = document.getElementById("timer");
+    const messageElement = document.getElementById("message");
+    const messageTitle = document.getElementById("messageTitle");
+    const messageText = document.getElementById("messageText");
+
+    let selectedLevel = "easy";
+    let board = [];
+    let gameOver = false;
+    let firstMove = true;
+    let flags = 0;
+    let revealedCount = 0;
+    let seconds = 0;
+    let timerInterval = null;
+
+    document.querySelectorAll(".difficulty").forEach(button => {
+      button.addEventListener("click", () => {
+        selectedLevel = button.dataset.level;
+        document.querySelectorAll(".difficulty").forEach(item => {
+          const active = item === button;
+          item.classList.toggle("selected", active);
+          item.setAttribute("aria-pressed", String(active));
+        });
+      });
+    });
+
+    document.getElementById("startButton").addEventListener("click", startGame);
+    document.getElementById("retryButton").addEventListener("click", startGame);
+    document.getElementById("messageRetry").addEventListener("click", startGame);
+    document.getElementById("changeLevel").addEventListener("click", () => {
+      stopTimer();
+      gameScreen.style.display = "none";
+      setupScreen.style.display = "block";
+    });
+
+    function startGame() {
+      stopTimer();
+      clearAnimationLayers();
+      const config = levels[selectedLevel];
+      board = [];
+      gameOver = false;
+      firstMove = true;
+      flags = 0;
+      revealedCount = 0;
+      seconds = 0;
+
+      document.getElementById("levelName").textContent = config.name;
+      mineCountElement.textContent = config.mines;
+      flagCountElement.textContent = "0";
+      timerElement.textContent = "00:00";
+      messageElement.style.display = "none";
+      messageElement.classList.remove("win");
+      setupScreen.style.display = "none";
+      gameScreen.style.display = "block";
+
+      const cellSize = selectedLevel === "hard" ? 25 : selectedLevel === "normal" ? 29 : 33;
+      boardElement.style.setProperty("--cell-size", `min(${cellSize}px, calc((92vw - 50px) / ${config.size}))`);
+      boardElement.style.gridTemplateColumns = `repeat(${config.size}, var(--cell-size))`;
+
+      for (let r = 0; r < config.size; r++) {
+        board[r] = [];
+        for (let c = 0; c < config.size; c++) {
+          board[r][c] = { mine: false, adjacent: 0, revealed: false, flagged: false, element: null };
+        }
+      }
+      placeMines(config.size, config.mines);
+      calculateNumbers(config.size);
+      renderBoard(config.size);
+    }
+
+    function placeMines(size, mineTotal) {
+      let placed = 0;
+      while (placed < mineTotal) {
+        const r = Math.floor(Math.random() * size);
+        const c = Math.floor(Math.random() * size);
+        if (!board[r][c].mine) {
+          board[r][c].mine = true;
+          placed++;
+        }
+      }
+    }
+
+    function neighbors(r, c) {
+      const result = [];
+      const size = board.length;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < size && nc >= 0 && nc < size) result.push([nr, nc]);
+        }
+      }
+      return result;
+    }
+
+    function calculateNumbers(size) {
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (!board[r][c].mine) {
+            board[r][c].adjacent = neighbors(r, c).filter(([nr, nc]) => board[nr][nc].mine).length;
+          }
+        }
+      }
+    }
+
+    function renderBoard(size) {
+      boardElement.innerHTML = "";
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const cell = document.createElement("button");
+          cell.className = "cell";
+          cell.type = "button";
+          cell.setAttribute("aria-label", `Baris ${r + 1}, kolom ${c + 1}`);
+          cell.addEventListener("click", () => revealCell(r, c));
+          cell.addEventListener("contextmenu", event => {
+            event.preventDefault();
+            toggleFlag(r, c);
+          });
+          board[r][c].element = cell;
+          boardElement.appendChild(cell);
+        }
+      }
+    }
+
+    function beginTimer() {
+      if (timerInterval) return;
+      timerInterval = setInterval(() => {
+        seconds++;
+        const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
+        const remaining = String(seconds % 60).padStart(2, "0");
+        timerElement.textContent = `${minutes}:${remaining}`;
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = null;
+    }
+
+
+    function clearAnimationLayers() {
+      document.querySelectorAll(".explosion-layer, .celebration-layer").forEach(layer => layer.remove());
+    }
+
+    function playExplosion() {
+      clearAnimationLayers();
+      const layer = document.createElement("div");
+      layer.className = "explosion-layer";
+      const flash = document.createElement("div");
+      flash.className = "explosion-burst";
+      const ring = document.createElement("div");
+      ring.className = "explosion-ring";
+      layer.append(flash, ring);
+
+      const colors = ["#ff6b4a", "#ffd166", "#ff9f1c", "#f94144", "#f8f9fa"];
+      for (let i = 0; i < 30; i++) {
+        const particle = document.createElement("span");
+        const angle = (Math.PI * 2 * i) / 30;
+        const distance = 90 + Math.random() * 180;
+        particle.className = "explosion-particle";
+        particle.style.setProperty("--dx", `${Math.cos(angle) * distance}px`);
+        particle.style.setProperty("--dy", `${Math.sin(angle) * distance}px`);
+        particle.style.setProperty("--particle-color", colors[Math.floor(Math.random() * colors.length)]);
+        layer.appendChild(particle);
+      }
+      document.getElementById("animationRoot").appendChild(layer);
+      setTimeout(() => layer.remove(), 1100);
+    }
+
+    function playCelebration() {
+      clearAnimationLayers();
+      const layer = document.createElement("div");
+      layer.className = "celebration-layer";
+      const colors = ["#67e8c1", "#ffd166", "#ff6b8a", "#8ab4ff", "#c7a5ff", "#ffffff"];
+      for (let i = 0; i < 100; i++) {
+        const piece = document.createElement("span");
+        piece.className = "confetti";
+        piece.style.setProperty("--x", `${Math.random() * 100}%`);
+        piece.style.setProperty("--drift", `${(Math.random() - .5) * 220}px`);
+        piece.style.setProperty("--fall-time", `${2.2 + Math.random() * 2.2}s`);
+        piece.style.setProperty("--delay", `${Math.random() * .8}s`);
+        piece.style.setProperty("--rotation", `${Math.random() * 360}deg`);
+        piece.style.setProperty("--confetti-color", colors[Math.floor(Math.random() * colors.length)]);
+        layer.appendChild(piece);
+      }
+      document.getElementById("animationRoot").appendChild(layer);
+      setTimeout(() => layer.remove(), 6000);
+    }
+
+    function revealCell(r, c) {
+      if (gameOver) return;
+      const cell = board[r][c];
+      if (cell.revealed || cell.flagged) return;
+
+      // Langkah pertama selalu aman agar permainan lebih adil.
+      if (firstMove) {
+        firstMove = false;
+        if (cell.mine) {
+          cell.mine = false;
+          const safeSpots = [];
+          for (let row = 0; row < board.length; row++) {
+            for (let col = 0; col < board.length; col++) {
+              if (!(row === r && col === c) && !board[row][col].mine) safeSpots.push([row, col]);
+            }
+          }
+          const [newR, newC] = safeSpots[Math.floor(Math.random() * safeSpots.length)];
+          board[newR][newC].mine = true;
+          calculateNumbers(board.length);
+        }
+        beginTimer();
+      }
+
+      if (cell.mine) {
+        playExplosion();
+        cell.revealed = true;
+        cell.element.classList.add("revealed", "exploded");
+        cell.element.textContent = "💣";
+        finishGame(false);
+        return;
+      }
+
+      openSafeArea(r, c);
+      checkWin();
+    }
+
+    function openSafeArea(r, c) {
+      const cell = board[r][c];
+      if (cell.revealed || cell.flagged || cell.mine) return;
+      cell.revealed = true;
+      revealedCount++;
+      cell.element.classList.add("revealed");
+      if (cell.adjacent > 0) {
+        cell.element.textContent = cell.adjacent;
+        cell.element.classList.add(`n${cell.adjacent}`);
+      } else {
+        cell.element.textContent = "";
+        neighbors(r, c).forEach(([nr, nc]) => {
+          if (!board[nr][nc].revealed && !board[nr][nc].mine) openSafeArea(nr, nc);
+        });
+      }
+    }
+
+    function toggleFlag(r, c) {
+      if (gameOver) return;
+      const cell = board[r][c];
+      if (cell.revealed) return;
+      cell.flagged = !cell.flagged;
+      flags += cell.flagged ? 1 : -1;
+      cell.element.classList.toggle("flagged", cell.flagged);
+      cell.element.textContent = cell.flagged ? "🚩" : "";
+      flagCountElement.textContent = flags;
+      mineCountElement.textContent = levels[selectedLevel].mines - flags;
+    }
+
+    function checkWin() {
+      const totalSafe = board.length * board.length - levels[selectedLevel].mines;
+      if (revealedCount === totalSafe) finishGame(true);
+    }
+
+    function finishGame(won) {
+      gameOver = true;
+      stopTimer();
+      const winEmoji = document.getElementById("winEmoji");
+      winEmoji.style.display = won ? "block" : "none";
+      if (!won) {
+        board.flat().forEach(cell => {
+          if (cell.mine && !cell.revealed) {
+            cell.element.classList.add("revealed", "mine");
+            cell.element.textContent = "💣";
+          }
+        });
+        messageTitle.textContent = "💥 Kamu terkena bom!";
+        messageText.textContent = "Tidak apa-apa, coba lagi dan taklukkan tantangannya.";
+        messageElement.classList.remove("win");
+      } else {
+        playCelebration();
+        messageTitle.textContent = "🏆 Hebat! Kamu menang!";
+        messageText.textContent = `Semua kotak aman berhasil ditemukan dalam ${timerElement.textContent}.`;
+        messageElement.classList.add("win");
+      }
+      messageElement.style.display = "block";
+      messageElement.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  </script>
+</body>
+</html>
